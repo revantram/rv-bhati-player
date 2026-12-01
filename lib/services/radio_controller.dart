@@ -69,6 +69,7 @@ class RadioController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   bool _isHandlingError = false;
+  bool _hasLoadedRadioSource = false;
 
   final Map<String, String> _resolvedStreamUrls = {};
 
@@ -104,6 +105,7 @@ class RadioController extends ChangeNotifier {
 
   void clear() {
     _disarmWatchdog();
+    _hasLoadedRadioSource = false;
     _currentStation = null;
     _isLoading = false;
     _errorMessage = null;
@@ -139,7 +141,7 @@ class RadioController extends ChangeNotifier {
       return;
     }
 
-    if (_stationQueue.isNotEmpty && p.audioSource is ConcatenatingAudioSource) {
+    if (_hasLoadedRadioSource && _stationQueue.isNotEmpty && p.audioSource is ConcatenatingAudioSource) {
       final idx = _stationQueue.indexWhere((s) => s.id == station.id);
       if (idx >= 0) {
         _currentStation = station;
@@ -236,6 +238,7 @@ class RadioController extends ChangeNotifier {
 
       await p.setVolume(1.0);
       await p.setAudioSource(concatSource, initialIndex: safeIdx);
+      _hasLoadedRadioSource = true;
       await p.setLoopMode(LoopMode.all);
       await p.setShuffleModeEnabled(false);
       p.play();

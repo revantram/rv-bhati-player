@@ -217,6 +217,7 @@ class AudioController {
   /// BitChord-style AutoMix fade transition when crossfadeSeconds > 0
   void _initAutoMixListener() {
     player.positionStream.listen((pos) async {
+      if (RadioController.instance.currentStation != null) return;
       final cfSec = SettingsService.instance.crossfadeSeconds;
       if (cfSec <= 0 || _isAutoMixing || !player.playing) {
         if (_wasFaded && !AppState.instance.isSleepTimerActive) {
