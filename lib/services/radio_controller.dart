@@ -214,10 +214,8 @@ class RadioController extends ChangeNotifier {
 
     final p = AudioController.instance.player;
 
-    // Clear music queues to prevent conflict
-    AudioController.instance.queue = const [];
-    AudioController.instance.onlineQueue = const [];
-    AudioController.instance.hybridQueue = const [];
+    // Clear music queues & cancel any pending episode prefetch to prevent conflict
+    AudioController.instance.clearMusicQueues();
 
     _stationQueue = (customQueue != null && customQueue.isNotEmpty)
         ? customQueue

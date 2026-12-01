@@ -136,6 +136,20 @@ class AudioController {
   ConcatenatingAudioSource? _activeOnlineConcat;
   int _queueSessionGen = 0;
 
+  /// Clears all music/episode queues and cancels any pending lazy-load/prefetch
+  /// tasks (e.g. when switching to FM Radio).
+  void clearMusicQueues() {
+    _queueSessionGen++;
+    queue = const [];
+    onlineQueue = const [];
+    hybridQueue = const [];
+    _pendingOnlineSongs = const [];
+    _pendingNextRawIdx = 0;
+    _activeOnlineConcat = null;
+    _lastPlayedIndex = null;
+    _handledAutoAdvanceIndex = null;
+  }
+
   Future<void> _applyPlaybackSettings() async {
     try {
       await player.setSkipSilenceEnabled(SettingsService.instance.skipSilence);
@@ -273,6 +287,7 @@ class AudioController {
     } catch (_) {}
 
     player.playerStateStream.listen((state) async {
+      if (RadioController.instance.currentStation != null) return;
       if (state.processingState == ProcessingState.completed) {
         if (AppState.instance.isSleepEndOfSong) {
           await player.pause();
@@ -302,6 +317,7 @@ class AudioController {
     player.playbackEventStream.listen(
       (_) {},
       onError: (Object e, StackTrace st) async {
+        if (RadioController.instance.currentStation != null) return;
         final now = DateTime.now().millisecondsSinceEpoch;
         if (now - lastErrorSkipTime < 3500) {
           debugPrint('[AudioController] Debouncing rapid error skip: $e');
