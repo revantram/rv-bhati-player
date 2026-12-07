@@ -44,6 +44,7 @@ class _RadioScreenState extends State<RadioScreen> {
     super.initState();
     RadioStation.loadStations().then((_) {
       if (mounted) setState(() {});
+      RadioController.instance.runBackgroundHealthCheck();
     });
   }
 
@@ -80,21 +81,15 @@ class _RadioScreenState extends State<RadioScreen> {
       return true;
     }).toList();
 
-    // Sort stations: Favorites first, then verified working, then normal, and offline/unhealthy at the bottom
+    // Sort stations: Favorites first, then by automatic reliability score (highest first, offline at bottom)
     filteredStations.sort((a, b) {
       if (_selectedCategory == 'All' && _searchQuery.isEmpty && favIds.isNotEmpty) {
         final aFav = favIds.contains(a.id);
         final bFav = favIds.contains(b.id);
         if (aFav != bFav) return aFav ? -1 : 1;
       }
-      final aBad = radio.unhealthyStationIds.contains(a.id);
-      final bBad = radio.unhealthyStationIds.contains(b.id);
-      if (aBad != bBad) return aBad ? 1 : -1;
-
-      final aGood = radio.verifiedStationIds.contains(a.id);
-      final bGood = radio.verifiedStationIds.contains(b.id);
-      if (aGood != bGood) return aGood ? -1 : 1;
-
+      final scoreCmp = radio.getStationScore(b.id).compareTo(radio.getStationScore(a.id));
+      if (scoreCmp != 0) return scoreCmp;
       return 0;
     });
 

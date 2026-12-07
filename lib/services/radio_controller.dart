@@ -10,6 +10,7 @@ import '../models/radio_station.dart';
 import 'app_state.dart';
 import 'artwork_palette_service.dart';
 import 'audio_controller.dart';
+import 'local_cache_service.dart';
 
 class RadioController extends ChangeNotifier {
   RadioController._() {
@@ -81,6 +82,88 @@ class RadioController extends ChangeNotifier {
   final Map<String, String> _resolvedStreamUrls = {};
   final Set<String> verifiedStationIds = {};
   final Set<String> unhealthyStationIds = {};
+  final Map<String, int> _stationScores = {};
+  bool _isCheckingHealth = false;
+  DateTime? _lastHealthCheck;
+
+  int getStationScore(String id) => _stationScores[id] ?? 0;
+
+  Future<void> _loadScores() async {
+    final cached = await LocalCacheService.instance.get<Map<String, int>>(
+      'radio_station_scores_v1',
+      maxAge: const Duration(days: 7),
+      fromJson: (raw) => (raw as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt())),
+    );
+    if (cached != null) {
+      _stationScores.addAll(cached);
+      for (final e in cached.entries) {
+        if (e.value > 0) verifiedStationIds.add(e.key);
+        if (e.value < 0) unhealthyStationIds.add(e.key);
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> _saveScores() async {
+    await LocalCacheService.instance.set(
+      'radio_station_scores_v1',
+      _stationScores,
+      ttl: const Duration(days: 7),
+    );
+  }
+
+  /// Automatically probes stations in the background and ranks fast/live stations at the top.
+  Future<void> runBackgroundHealthCheck({bool force = false}) async {
+    if (_isCheckingHealth) return;
+    if (!force &&
+        _lastHealthCheck != null &&
+        DateTime.now().difference(_lastHealthCheck!).inMinutes < 15) {
+      return;
+    }
+    _isCheckingHealth = true;
+    await _loadScores();
+
+    final stations = RadioStation.allStations;
+    final client = HttpClient()..connectionTimeout = const Duration(milliseconds: 2500);
+
+    try {
+      const batchSize = 10;
+      for (int i = 0; i < stations.length; i += batchSize) {
+        final batch = stations.sublist(i, (i + batchSize).clamp(0, stations.length));
+        await Future.wait(batch.map((s) async {
+          final sw = Stopwatch()..start();
+          try {
+            final req = await client.getUrl(Uri.parse(s.effectiveStreamUrl));
+            req.followRedirects = true;
+            req.headers.set('User-Agent', 'Mozilla/5.0');
+            final res = await req.close().timeout(const Duration(milliseconds: 2500));
+            await res.drain<void>();
+            sw.stop();
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              final bonus = sw.elapsedMilliseconds < 1000 ? 120 : 80;
+              _stationScores[s.id] = bonus;
+              verifiedStationIds.add(s.id);
+              unhealthyStationIds.remove(s.id);
+            } else {
+              _stationScores[s.id] = -100;
+              unhealthyStationIds.add(s.id);
+              verifiedStationIds.remove(s.id);
+            }
+          } catch (_) {
+            _stationScores[s.id] = -100;
+            unhealthyStationIds.add(s.id);
+            verifiedStationIds.remove(s.id);
+          }
+        }));
+        notifyListeners();
+      }
+      _lastHealthCheck = DateTime.now();
+      await _saveScores();
+    } finally {
+      client.close(force: true);
+      _isCheckingHealth = false;
+    }
+  }
 
   bool isStationPlaying(String id) {
     final p = AudioController.instance.player;
