@@ -70,6 +70,7 @@ class RadioController extends ChangeNotifier {
 
   bool _isHandlingError = false;
   bool _hasLoadedRadioSource = false;
+  int _currentIndex = 0;
 
   final Map<String, String> _resolvedStreamUrls = {};
 
@@ -116,14 +117,25 @@ class RadioController extends ChangeNotifier {
     if (_isHandlingError || _currentStation == null) return;
     _isHandlingError = true;
     try {
-      await Future.delayed(const Duration(milliseconds: 600));
-      final p = AudioController.instance.player;
-      if (p.hasNext) {
-        await p.seekToNext();
-      } else if (_stationQueue.isNotEmpty) {
-        await p.seek(Duration.zero, index: 0);
+      final st = _currentStation!;
+      final freshUrl = await _resolveOnlineRadioFmStream(st.id);
+      if (freshUrl != null && freshUrl.isNotEmpty && _currentStation?.id == st.id) {
+        final p = AudioController.instance.player;
+        await p.setAudioSource(_buildStationAudioSource(st, overrideUrl: freshUrl));
+        await p.setLoopMode(LoopMode.off);
+        p.play();
+        _errorMessage = null;
+        _isLoading = false;
+        notifyListeners();
+        return;
       }
+      _isLoading = false;
+      _errorMessage = 'Could not connect to live stream';
+      notifyListeners();
     } catch (_) {
+      _isLoading = false;
+      _errorMessage = 'Could not connect to live stream';
+      notifyListeners();
     } finally {
       _isHandlingError = false;
     }
@@ -131,7 +143,11 @@ class RadioController extends ChangeNotifier {
 
   Future<void> toggleStation(RadioStation station, {List<RadioStation>? customQueue}) async {
     final p = AudioController.instance.player;
-    if (_currentStation?.id == station.id) {
+    if (_currentStation?.id == station.id && _hasLoadedRadioSource) {
+      if (_errorMessage != null) {
+        await playStation(station, customQueue: customQueue);
+        return;
+      }
       if (p.playing) {
         await p.pause();
       } else {
@@ -139,21 +155,6 @@ class RadioController extends ChangeNotifier {
       }
       notifyListeners();
       return;
-    }
-
-    if (_hasLoadedRadioSource && _stationQueue.isNotEmpty && p.audioSource is ConcatenatingAudioSource) {
-      final idx = _stationQueue.indexWhere((s) => s.id == station.id);
-      if (idx >= 0) {
-        _currentStation = station;
-        _isLoading = false;
-        _errorMessage = null;
-        notifyListeners();
-        try {
-          await p.seek(Duration.zero, index: idx);
-          p.play();
-          return;
-        } catch (_) {}
-      }
     }
 
     await playStation(station, customQueue: customQueue);
@@ -182,10 +183,14 @@ class RadioController extends ChangeNotifier {
     return null;
   }
 
-  AudioSource _buildStationAudioSource(RadioStation station) {
-    final url = station.effectiveStreamUrl;
+  AudioSource _buildStationAudioSource(RadioStation station, {String? overrideUrl}) {
+    final url = overrideUrl ?? station.effectiveStreamUrl;
     return AudioSource.uri(
       Uri.parse(url),
+      headers: const {
+        'User-Agent':
+            'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      },
       tag: MediaItem(
         id: station.id,
         title: station.name,
@@ -221,32 +226,60 @@ class RadioController extends ChangeNotifier {
 
     _stationQueue = (customQueue != null && customQueue.isNotEmpty)
         ? customQueue
-        : RadioStation.stations;
+        : RadioStation.allStations;
 
     final targetIdx = _stationQueue.indexWhere((s) => s.id == station.id);
-    final safeIdx = targetIdx >= 0 ? targetIdx : 0;
+    _currentIndex = targetIdx >= 0 ? targetIdx : 0;
+
+    final candidates = <String>[
+      station.effectiveStreamUrl,
+      if (station.fallbackStreamUrl != null &&
+          station.fallbackStreamUrl!.trim().isNotEmpty &&
+          station.fallbackStreamUrl!.trim() != station.effectiveStreamUrl)
+        station.fallbackStreamUrl!.trim(),
+    ];
 
     try {
-      final children = [
-        for (final s in _stationQueue) _buildStationAudioSource(s),
-      ];
-      final concatSource = ConcatenatingAudioSource(children: children);
+      await p.stop();
+    } catch (_) {}
 
+    await p.setVolume(1.0);
+    await p.setLoopMode(LoopMode.off);
+    await p.setShuffleModeEnabled(false);
+
+    for (final url in candidates) {
+      if (_currentStation?.id != station.id) return;
       try {
-        await p.stop();
-      } catch (_) {}
+        await p.setAudioSource(_buildStationAudioSource(station, overrideUrl: url));
+        _hasLoadedRadioSource = true;
+        p.play();
+        _isLoading = false;
+        _errorMessage = null;
+        notifyListeners();
+        return;
+      } catch (e) {
+        debugPrint('[RadioController] Primary/fallback stream failed ($url): $e');
+      }
+    }
 
-      await p.setVolume(1.0);
-      await p.setAudioSource(concatSource, initialIndex: safeIdx);
-      _hasLoadedRadioSource = true;
-      await p.setLoopMode(LoopMode.all);
-      await p.setShuffleModeEnabled(false);
-      p.play();
+    // Final fallback: dynamically resolve fresh live stream URL from embed page
+    if (_currentStation?.id != station.id) return;
+    final resolvedUrl = await _resolveOnlineRadioFmStream(station.id);
+    if (resolvedUrl != null && resolvedUrl.isNotEmpty && _currentStation?.id == station.id) {
+      try {
+        await p.setAudioSource(_buildStationAudioSource(station, overrideUrl: resolvedUrl));
+        _hasLoadedRadioSource = true;
+        p.play();
+        _isLoading = false;
+        _errorMessage = null;
+        notifyListeners();
+        return;
+      } catch (e) {
+        debugPrint('[RadioController] Resolved stream failed ($resolvedUrl): $e');
+      }
+    }
 
-      _isLoading = false;
-      notifyListeners();
-    } catch (e) {
-      debugPrint('[RadioController] playStation error: $e');
+    if (_currentStation?.id == station.id) {
       _isLoading = false;
       _errorMessage = 'Could not connect to live stream';
       notifyListeners();
@@ -254,21 +287,15 @@ class RadioController extends ChangeNotifier {
   }
 
   Future<void> nextStation() async {
-    final p = AudioController.instance.player;
-    if (p.hasNext) {
-      await p.seekToNext();
-    } else if (_stationQueue.isNotEmpty) {
-      await p.seek(Duration.zero, index: 0);
-    }
+    if (_stationQueue.isEmpty) return;
+    final nextIdx = (_currentIndex + 1) % _stationQueue.length;
+    await playStation(_stationQueue[nextIdx]);
   }
 
   Future<void> previousStation() async {
-    final p = AudioController.instance.player;
-    if (p.hasPrevious) {
-      await p.seekToPrevious();
-    } else if (_stationQueue.isNotEmpty) {
-      await p.seek(Duration.zero, index: _stationQueue.length - 1);
-    }
+    if (_stationQueue.isEmpty) return;
+    final prevIdx = (_currentIndex - 1 + _stationQueue.length) % _stationQueue.length;
+    await playStation(_stationQueue[prevIdx]);
   }
 
   Future<void> stop() async {
