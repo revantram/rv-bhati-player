@@ -16,6 +16,10 @@ class RadioController extends ChangeNotifier {
     p.playerStateStream.listen((state) {
       if (state.playing) {
         _disarmWatchdog();
+        if (_currentStation != null) {
+          verifiedStationIds.add(_currentStation!.id);
+          unhealthyStationIds.remove(_currentStation!.id);
+        }
         if (_isLoading) {
           _isLoading = false;
           _errorMessage = null;
@@ -73,6 +77,8 @@ class RadioController extends ChangeNotifier {
   int _currentIndex = 0;
 
   final Map<String, String> _resolvedStreamUrls = {};
+  final Set<String> verifiedStationIds = {};
+  final Set<String> unhealthyStationIds = {};
 
   bool isStationPlaying(String id) {
     final p = AudioController.instance.player;
@@ -280,8 +286,9 @@ class RadioController extends ChangeNotifier {
     }
 
     if (_currentStation?.id == station.id) {
+      unhealthyStationIds.add(station.id);
       _isLoading = false;
-      _errorMessage = 'Could not connect to live stream';
+      _errorMessage = 'Station offline • Try another station';
       notifyListeners();
     }
   }

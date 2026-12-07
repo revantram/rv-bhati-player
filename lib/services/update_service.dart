@@ -24,8 +24,8 @@ class UpdateService {
   UpdateService._();
   static final UpdateService instance = UpdateService._();
 
-  static const String currentVersion = '1.4.47';
-  static const int currentBuildNumber = 112;
+  static const String currentVersion = '1.4.48';
+  static const int currentBuildNumber = 113;
 
   static const String _releasesListUrl =
       'https://api.github.com/repos/revantram/rv-bhati-player/releases?per_page=10';

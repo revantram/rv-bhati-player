@@ -80,16 +80,23 @@ class _RadioScreenState extends State<RadioScreen> {
       return true;
     }).toList();
 
-    // When "All" is active and user is not searching, pin favorites at the top
-    if (_selectedCategory == 'All' && _searchQuery.isEmpty && favIds.isNotEmpty) {
-      filteredStations.sort((a, b) {
+    // Sort stations: Favorites first, then verified working, then normal, and offline/unhealthy at the bottom
+    filteredStations.sort((a, b) {
+      if (_selectedCategory == 'All' && _searchQuery.isEmpty && favIds.isNotEmpty) {
         final aFav = favIds.contains(a.id);
         final bFav = favIds.contains(b.id);
-        if (aFav && !bFav) return -1;
-        if (!aFav && bFav) return 1;
-        return 0;
-      });
-    }
+        if (aFav != bFav) return aFav ? -1 : 1;
+      }
+      final aBad = radio.unhealthyStationIds.contains(a.id);
+      final bBad = radio.unhealthyStationIds.contains(b.id);
+      if (aBad != bBad) return aBad ? 1 : -1;
+
+      final aGood = radio.verifiedStationIds.contains(a.id);
+      final bGood = radio.verifiedStationIds.contains(b.id);
+      if (aGood != bGood) return aGood ? -1 : 1;
+
+      return 0;
+    });
 
     return RefreshIndicator(
       color: app.accentColor,
