@@ -98,6 +98,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Timer? _hideTimer;
   Timer? _hudTimer;
+  Timer? _seekAccumulateTimer;
+  int _accumulatedSeekSeconds = 0;
   StreamSubscription<AudioInterruptionEvent>? _audioInterruptionSub;
 
   static const _pipChannel = MethodChannel('com.rvbhati.player/pip');
@@ -401,6 +403,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (target < Duration.zero) target = Duration.zero;
     if (target > v.duration) target = v.duration;
     await c.seekTo(target);
+
+    if ((seconds > 0 && _accumulatedSeekSeconds >= 0) ||
+        (seconds < 0 && _accumulatedSeekSeconds <= 0)) {
+      _accumulatedSeekSeconds += seconds;
+    } else {
+      _accumulatedSeekSeconds = seconds;
+    }
+    _seekAccumulateTimer?.cancel();
+    _seekAccumulateTimer = Timer(const Duration(milliseconds: 1200), () {
+      _accumulatedSeekSeconds = 0;
+    });
+
+    final totalSec = _accumulatedSeekSeconds;
+    final isNeg = totalSec < 0;
+    _showHud(_Hud(
+      isNeg ? Icons.fast_rewind_rounded : Icons.fast_forward_rounded,
+      '${isNeg ? '' : '+'}${totalSec}s',
+      Alignment(isNeg ? -0.6 : 0.6, 0),
+    ));
     _poke();
   }
 
@@ -622,12 +643,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
     final left = _doubleTapPos.dx < screenWidth / 2;
-    _seekBy(left ? -30 : 30);
-    _showHud(_Hud(
-      left ? Icons.replay_30_rounded : Icons.forward_30_rounded,
-      left ? '-30s' : '+30s',
-      Alignment(left ? -0.6 : 0.6, 0),
-    ));
+    _seekBy(left ? -20 : 20);
   }
 
   void _showHud(_Hud hud) {
@@ -1162,12 +1178,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           if (event is KeyDownEvent) {
             final key = event.logicalKey;
             if (key == LogicalKeyboardKey.arrowLeft) {
-              _seekBy(-30);
-              _showHud(const _Hud(Icons.replay_30_rounded, '-30s', Alignment(-0.6, 0)));
+              _seekBy(-20);
               return KeyEventResult.handled;
             } else if (key == LogicalKeyboardKey.arrowRight) {
-              _seekBy(30);
-              _showHud(const _Hud(Icons.forward_30_rounded, '+30s', Alignment(0.6, 0)));
+              _seekBy(20);
               return KeyEventResult.handled;
             } else if (key == LogicalKeyboardKey.select ||
                        key == LogicalKeyboardKey.enter ||
@@ -1552,12 +1566,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onTap: _index > 0 ? () => _load(_index - 1) : null,
         ),
         const SizedBox(width: 20),
-        // 30s Rewind
+        // 20s Rewind
         _buildCinemaCircleButton(
-          icon: Icons.replay_30_rounded,
+          icon: Icons.fast_rewind_rounded,
           size: 54,
           iconSize: 28,
-          onTap: () => _seekBy(-30),
+          onTap: () => _seekBy(-20),
         ),
         const SizedBox(width: 22),
         // Glowing Main Play / Pause Circle with smooth icon morphing & glass tactile feedback
@@ -1569,12 +1583,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onToggle: _togglePlay,
         ),
         const SizedBox(width: 22),
-        // 30s Forward
+        // 20s Forward
         _buildCinemaCircleButton(
-          icon: Icons.forward_30_rounded,
+          icon: Icons.fast_forward_rounded,
           size: 54,
           iconSize: 28,
-          onTap: () => _seekBy(30),
+          onTap: () => _seekBy(20),
         ),
         const SizedBox(width: 20),
         // Next
