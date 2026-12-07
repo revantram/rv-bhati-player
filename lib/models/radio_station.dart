@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../services/local_cache_service.dart';
@@ -65,7 +68,8 @@ class RadioStation {
   static List<RadioStation> get allStations => _cachedStations ?? stations;
 
   /// Loads radio stations from in-memory cache first, then from local disk cache file.
-  /// If not cached yet, falls back to the 208 curated stations and persists them to the local cache file.
+  /// If not cached yet or forceRefresh is true, fetches live verified Indian stations
+  /// from the open-source Radio Browser API (radio-browser.info) and merges with curated AIR stations.
   static Future<List<RadioStation>> loadStations({bool forceRefresh = false}) async {
     if (!forceRefresh && _cachedStations != null && _cachedStations!.isNotEmpty) {
       return _cachedStations!;
@@ -73,7 +77,7 @@ class RadioStation {
 
     if (!forceRefresh) {
       // 1. In-memory fast check
-      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v2');
+      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v4');
       if (mem != null && mem.isNotEmpty) {
         _cachedStations = mem;
         return mem;
@@ -81,8 +85,8 @@ class RadioStation {
 
       // 2. Persistent disk cache check
       final cached = await LocalCacheService.instance.get<List<RadioStation>>(
-        'radio_stations_v2',
-        maxAge: const Duration(days: 30),
+        'radio_stations_v4',
+        maxAge: const Duration(hours: 24),
         fromJson: (raw) => (raw as List)
             .map((m) => RadioStation.fromJson(m as Map<String, dynamic>))
             .toList(),
@@ -93,15 +97,113 @@ class RadioStation {
       }
     }
 
-    // Default 208 stations saved to local cache file
-    _cachedStations = List<RadioStation>.from(stations);
+    // 3. Fetch live verified Indian stations from Open-Source Radio Browser API
+    final liveStations = await _fetchFromRadioBrowser();
+    final merged = <RadioStation>[];
+    final seenIds = <String>{};
+
+    // Add curated AIR / Rajasthan stations first
+    for (final s in stations) {
+      if (seenIds.add(s.id)) {
+        merged.add(s);
+      }
+    }
+
+    // Add live verified Radio Browser stations
+    for (final s in liveStations) {
+      if (seenIds.add(s.id)) {
+        merged.add(s);
+      }
+    }
+
+    _cachedStations = merged;
     await LocalCacheService.instance.set(
-      'radio_stations_v2',
-      stations,
-      ttl: const Duration(days: 30),
+      'radio_stations_v4',
+      merged,
+      ttl: const Duration(hours: 24),
       toJson: (list) => (list as List<RadioStation>).map((s) => s.toJson()).toList(),
     );
     return _cachedStations!;
+  }
+
+  static Future<List<RadioStation>> _fetchFromRadioBrowser() async {
+    const endpoints = [
+      'https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/IN?limit=150&order=votes&reverse=true&hidebroken=true',
+      'https://at1.api.radio-browser.info/json/stations/bycountrycodeexact/IN?limit=150&order=votes&reverse=true&hidebroken=true',
+    ];
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      for (final url in endpoints) {
+        try {
+          final req = await client.getUrl(Uri.parse(url));
+          req.headers.set('User-Agent', 'RVBhatiPlayer/1.4');
+          final res = await req.close().timeout(const Duration(seconds: 6));
+          if (res.statusCode == 200) {
+            final body = await utf8.decodeStream(res);
+            final list = jsonDecode(body);
+            if (list is List) {
+              final result = <RadioStation>[];
+              for (final item in list) {
+                if (item is! Map) continue;
+                final lastOk = (item['lastcheckok'] as num?)?.toInt() ?? 0;
+                if (lastOk != 1) continue;
+                final stream = (item['url_resolved'] ?? item['url'] ?? '').toString().trim();
+                if (!stream.startsWith('http')) continue;
+                final name = (item['name'] ?? '').toString().trim();
+                if (name.isEmpty) continue;
+                final uuid = (item['stationuuid'] ?? name).toString();
+                final tags = (item['tags'] ?? '').toString().toLowerCase();
+                final state = (item['state'] ?? '').toString().toLowerCase();
+                final bitrate = (item['bitrate'] as num?)?.toInt() ?? 0;
+                final favicon = (item['favicon'] ?? '').toString().trim();
+
+                String cat = 'Bollywood & Hindi';
+                String icon = '📻';
+                Color col = const Color(0xFF3B82F6);
+                if (state.contains('rajasthan') || tags.contains('rajasthan') || name.toLowerCase().contains('rajasthan')) {
+                  cat = 'Rajasthan';
+                  icon = '🏜️';
+                  col = const Color(0xFFFF9800);
+                } else if (tags.contains('bhakti') || tags.contains('devotional') || name.toLowerCase().contains('bhajan')) {
+                  cat = 'Bhakti';
+                  icon = '🙏';
+                  col = const Color(0xFFF59E0B);
+                } else if (tags.contains('news') || name.toLowerCase().contains('news') || name.toLowerCase().contains('aaj tak') || name.toLowerCase().contains('bbc')) {
+                  cat = 'News';
+                  icon = '📰';
+                  col = const Color(0xFFEF4444);
+                } else if (tags.contains('90s') || tags.contains('retro') || tags.contains('old') || name.toLowerCase().contains('purane')) {
+                  cat = 'Retro & 90s';
+                  icon = '📼';
+                  col = const Color(0xFF8B5CF6);
+                } else if (tags.contains('bollywood') || tags.contains('hindi')) {
+                  cat = 'Top FM';
+                  icon = '🎵';
+                  col = const Color(0xFFEC4899);
+                }
+
+                result.add(RadioStation(
+                  id: 'rb_$uuid',
+                  name: name,
+                  tagline: '${bitrate > 0 ? '${bitrate}kbps • ' : ''}Live Verified Stream',
+                  streamUrl: stream,
+                  embedUrl: (item['homepage'] ?? '').toString(),
+                  category: cat,
+                  frequency: bitrate > 0 ? '${bitrate}k' : 'LIVE',
+                  color: col,
+                  icon: icon,
+                  imageUrl: favicon.startsWith('http') ? favicon : null,
+                ));
+              }
+              if (result.isNotEmpty) return result;
+            }
+          }
+        } catch (_) {}
+      }
+    } finally {
+      client.close(force: true);
+    }
+    return const [];
   }
 
   String get effectiveStreamUrl {
