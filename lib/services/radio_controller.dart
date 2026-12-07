@@ -51,7 +51,7 @@ class RadioController extends ChangeNotifier {
     p.playbackEventStream.listen(
       (_) {},
       onError: (Object e, StackTrace st) {
-        if (_currentStation != null) {
+        if (_currentStation != null && !_isConnecting) {
           debugPrint('[RadioController] Playback error: $e');
           _handleStreamError();
         }
@@ -73,6 +73,7 @@ class RadioController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   bool _isHandlingError = false;
+  bool _isConnecting = false;
   bool _hasLoadedRadioSource = false;
   int _currentIndex = 0;
 
@@ -209,6 +210,7 @@ class RadioController extends ChangeNotifier {
 
   Future<void> playStation(RadioStation station, {List<RadioStation>? customQueue}) async {
     _disarmWatchdog();
+    _isConnecting = true;
     AudioController.instance.ensureNotificationPermission();
     _currentStation = station;
     _isLoading = true;
@@ -253,43 +255,47 @@ class RadioController extends ChangeNotifier {
     await p.setLoopMode(LoopMode.off);
     await p.setShuffleModeEnabled(false);
 
-    for (final url in candidates) {
+    try {
+      for (final url in candidates) {
+        if (_currentStation?.id != station.id) return;
+        try {
+          await p.setAudioSource(_buildStationAudioSource(station, overrideUrl: url));
+          _hasLoadedRadioSource = true;
+          unawaited(p.play());
+          _isLoading = false;
+          _errorMessage = null;
+          notifyListeners();
+          return;
+        } catch (e) {
+          debugPrint('[RadioController] Primary/fallback stream failed ($url): $e');
+        }
+      }
+
+      // Final fallback: dynamically resolve fresh live stream URL from embed page
       if (_currentStation?.id != station.id) return;
-      try {
-        await p.setAudioSource(_buildStationAudioSource(station, overrideUrl: url));
-        _hasLoadedRadioSource = true;
-        p.play();
-        _isLoading = false;
-        _errorMessage = null;
-        notifyListeners();
-        return;
-      } catch (e) {
-        debugPrint('[RadioController] Primary/fallback stream failed ($url): $e');
+      final resolvedUrl = await _resolveOnlineRadioFmStream(station.id);
+      if (resolvedUrl != null && resolvedUrl.isNotEmpty && _currentStation?.id == station.id) {
+        try {
+          await p.setAudioSource(_buildStationAudioSource(station, overrideUrl: resolvedUrl));
+          _hasLoadedRadioSource = true;
+          unawaited(p.play());
+          _isLoading = false;
+          _errorMessage = null;
+          notifyListeners();
+          return;
+        } catch (e) {
+          debugPrint('[RadioController] Resolved stream failed ($resolvedUrl): $e');
+        }
       }
-    }
 
-    // Final fallback: dynamically resolve fresh live stream URL from embed page
-    if (_currentStation?.id != station.id) return;
-    final resolvedUrl = await _resolveOnlineRadioFmStream(station.id);
-    if (resolvedUrl != null && resolvedUrl.isNotEmpty && _currentStation?.id == station.id) {
-      try {
-        await p.setAudioSource(_buildStationAudioSource(station, overrideUrl: resolvedUrl));
-        _hasLoadedRadioSource = true;
-        p.play();
+      if (_currentStation?.id == station.id) {
+        unhealthyStationIds.add(station.id);
         _isLoading = false;
-        _errorMessage = null;
+        _errorMessage = 'Station offline • Try another station';
         notifyListeners();
-        return;
-      } catch (e) {
-        debugPrint('[RadioController] Resolved stream failed ($resolvedUrl): $e');
       }
-    }
-
-    if (_currentStation?.id == station.id) {
-      unhealthyStationIds.add(station.id);
-      _isLoading = false;
-      _errorMessage = 'Station offline • Try another station';
-      notifyListeners();
+    } finally {
+      _isConnecting = false;
     }
   }
 
