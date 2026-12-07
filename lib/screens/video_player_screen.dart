@@ -565,6 +565,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _dragMode = 'horizontal';
         _isHorizontalDragging = true;
         _horizontalSeekTarget = _controller!.value.position;
+        if (!_showControls) {
+          setState(() => _showControls = true);
+        }
       } else {
         _dragMode = 'vertical';
       }
@@ -575,11 +578,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     } else if (_dragMode == 'horizontal') {
       final dur = _controller!.value.duration;
       if (dur.inSeconds <= 0) return;
-      final deltaSec = d.focalPointDelta.dx / screenWidth * 90;
-      var targetSec = _horizontalSeekTarget.inMilliseconds + (deltaSec * 1000).round();
-      if (targetSec < 0) targetSec = 0;
-      if (targetSec > dur.inMilliseconds) targetSec = dur.inMilliseconds;
-      setState(() => _horizontalSeekTarget = Duration(milliseconds: targetSec));
+      final sweepSec = math.max(90.0, dur.inSeconds * 0.25).clamp(90.0, 600.0);
+      final deltaSec = d.focalPointDelta.dx / screenWidth * sweepSec;
+      var targetMs = _horizontalSeekTarget.inMilliseconds + (deltaSec * 1000).round();
+      if (targetMs < 0) targetMs = 0;
+      if (targetMs > dur.inMilliseconds) targetMs = dur.inMilliseconds;
+      setState(() => _horizontalSeekTarget = Duration(milliseconds: targetMs));
       final diff = _horizontalSeekTarget - _controller!.value.position;
       final prefix = diff.isNegative ? '-' : '+';
       _showHud(_Hud(
@@ -618,10 +622,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
     final left = _doubleTapPos.dx < screenWidth / 2;
-    _seekBy(left ? -10 : 10);
+    _seekBy(left ? -30 : 30);
     _showHud(_Hud(
-      left ? Icons.replay_10_rounded : Icons.forward_10_rounded,
-      left ? '-10s' : '+10s',
+      left ? Icons.replay_30_rounded : Icons.forward_30_rounded,
+      left ? '-30s' : '+30s',
       Alignment(left ? -0.6 : 0.6, 0),
     ));
   }
@@ -1158,12 +1162,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           if (event is KeyDownEvent) {
             final key = event.logicalKey;
             if (key == LogicalKeyboardKey.arrowLeft) {
-              _seekBy(-10);
-              _showHud(const _Hud(Icons.replay_10_rounded, '-10s', Alignment(-0.6, 0)));
+              _seekBy(-30);
+              _showHud(const _Hud(Icons.replay_30_rounded, '-30s', Alignment(-0.6, 0)));
               return KeyEventResult.handled;
             } else if (key == LogicalKeyboardKey.arrowRight) {
-              _seekBy(10);
-              _showHud(const _Hud(Icons.forward_10_rounded, '+10s', Alignment(0.6, 0)));
+              _seekBy(30);
+              _showHud(const _Hud(Icons.forward_30_rounded, '+30s', Alignment(0.6, 0)));
               return KeyEventResult.handled;
             } else if (key == LogicalKeyboardKey.select ||
                        key == LogicalKeyboardKey.enter ||
@@ -1548,12 +1552,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onTap: _index > 0 ? () => _load(_index - 1) : null,
         ),
         const SizedBox(width: 20),
-        // 10s Rewind
+        // 30s Rewind
         _buildCinemaCircleButton(
-          icon: Icons.replay_10_rounded,
+          icon: Icons.replay_30_rounded,
           size: 54,
           iconSize: 28,
-          onTap: () => _seekBy(-10),
+          onTap: () => _seekBy(-30),
         ),
         const SizedBox(width: 22),
         // Glowing Main Play / Pause Circle with smooth icon morphing & glass tactile feedback
@@ -1565,12 +1569,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onToggle: _togglePlay,
         ),
         const SizedBox(width: 22),
-        // 10s Forward
+        // 30s Forward
         _buildCinemaCircleButton(
-          icon: Icons.forward_10_rounded,
+          icon: Icons.forward_30_rounded,
           size: 54,
           iconSize: 28,
-          onTap: () => _seekBy(10),
+          onTap: () => _seekBy(30),
         ),
         const SizedBox(width: 20),
         // Next
@@ -1590,7 +1594,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       children: [
         // Custom Timeline (No White Capsule, 100% High Contrast Text)
         _AestheticTimeline(
-          position: v.position,
+          position: _isHorizontalDragging ? _horizontalSeekTarget : v.position,
           duration: v.duration,
           buffered: v.buffered,
           onSeek: (d) {
