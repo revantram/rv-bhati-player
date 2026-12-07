@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -190,6 +191,33 @@ class RadioController extends ChangeNotifier {
     return null;
   }
 
+  Future<String> _resolveRedirects(String url) async {
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+      var current = Uri.parse(url);
+      for (int i = 0; i < 4; i++) {
+        final req = await client.getUrl(current);
+        req.followRedirects = false;
+        req.headers.set('User-Agent',
+            'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36');
+        final res = await req.close().timeout(const Duration(seconds: 5));
+        await res.drain<void>();
+        if (res.isRedirect || (res.statusCode >= 300 && res.statusCode < 400)) {
+          final loc = res.headers.value(HttpHeaders.locationHeader);
+          if (loc != null && loc.isNotEmpty) {
+            current = current.resolve(loc);
+            continue;
+          }
+        }
+        break;
+      }
+      client.close(force: true);
+      return current.toString();
+    } catch (_) {
+      return url;
+    }
+  }
+
   AudioSource _buildStationAudioSource(RadioStation station, {String? overrideUrl}) {
     final url = overrideUrl ?? station.effectiveStreamUrl;
     return AudioSource.uri(
@@ -256,9 +284,11 @@ class RadioController extends ChangeNotifier {
     await p.setShuffleModeEnabled(false);
 
     try {
-      for (final url in candidates) {
+      for (final rawUrl in candidates) {
         if (_currentStation?.id != station.id) return;
         try {
+          final url = await _resolveRedirects(rawUrl);
+          if (_currentStation?.id != station.id) return;
           await p.setAudioSource(_buildStationAudioSource(station, overrideUrl: url));
           _hasLoadedRadioSource = true;
           unawaited(p.play());
@@ -267,7 +297,7 @@ class RadioController extends ChangeNotifier {
           notifyListeners();
           return;
         } catch (e) {
-          debugPrint('[RadioController] Primary/fallback stream failed ($url): $e');
+          debugPrint('[RadioController] Primary/fallback stream failed ($rawUrl): $e');
         }
       }
 
