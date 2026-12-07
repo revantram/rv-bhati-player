@@ -77,7 +77,7 @@ class RadioStation {
 
     if (!forceRefresh) {
       // 1. In-memory fast check
-      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v4');
+      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v5');
       if (mem != null && mem.isNotEmpty) {
         _cachedStations = mem;
         return mem;
@@ -85,7 +85,7 @@ class RadioStation {
 
       // 2. Persistent disk cache check
       final cached = await LocalCacheService.instance.get<List<RadioStation>>(
-        'radio_stations_v4',
+        'radio_stations_v5',
         maxAge: const Duration(hours: 24),
         fromJson: (raw) => (raw as List)
             .map((m) => RadioStation.fromJson(m as Map<String, dynamic>))
@@ -97,19 +97,19 @@ class RadioStation {
       }
     }
 
-    // 3. Fetch live verified Indian stations from Open-Source Radio Browser API
+    // 3. Fetch live verified Hindi stations from Open-Source Radio Browser API
     final liveStations = await _fetchFromRadioBrowser();
     final merged = <RadioStation>[];
     final seenIds = <String>{};
 
-    // Add curated AIR / Rajasthan stations first
-    for (final s in stations) {
+    // Keep ONLY Rajasthan stations from the curated list
+    for (final s in stations.where((s) => s.category == 'Rajasthan')) {
       if (seenIds.add(s.id)) {
         merged.add(s);
       }
     }
 
-    // Add live verified Radio Browser stations
+    // Add all live verified Hindi FM channels
     for (final s in liveStations) {
       if (seenIds.add(s.id)) {
         merged.add(s);
@@ -118,7 +118,7 @@ class RadioStation {
 
     _cachedStations = merged;
     await LocalCacheService.instance.set(
-      'radio_stations_v4',
+      'radio_stations_v5',
       merged,
       ttl: const Duration(hours: 24),
       toJson: (list) => (list as List<RadioStation>).map((s) => s.toJson()).toList(),
@@ -128,8 +128,8 @@ class RadioStation {
 
   static Future<List<RadioStation>> _fetchFromRadioBrowser() async {
     const endpoints = [
-      'https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/IN?limit=150&order=votes&reverse=true&hidebroken=true',
-      'https://at1.api.radio-browser.info/json/stations/bycountrycodeexact/IN?limit=150&order=votes&reverse=true&hidebroken=true',
+      'https://de1.api.radio-browser.info/json/stations/bylanguage/hindi?limit=250&order=votes&reverse=true&hidebroken=true',
+      'https://at1.api.radio-browser.info/json/stations/bylanguage/hindi?limit=250&order=votes&reverse=true&hidebroken=true',
     ];
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
