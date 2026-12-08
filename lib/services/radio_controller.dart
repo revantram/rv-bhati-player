@@ -275,29 +275,33 @@ class RadioController extends ChangeNotifier {
   }
 
   Future<String> _resolveRedirects(String url) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
     try {
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
       var current = Uri.parse(url);
       for (int i = 0; i < 4; i++) {
         final req = await client.getUrl(current);
         req.followRedirects = false;
         req.headers.set('User-Agent',
             'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36');
-        final res = await req.close().timeout(const Duration(seconds: 5));
-        await res.drain<void>();
+        final res = await req.close().timeout(const Duration(seconds: 4));
         if (res.isRedirect || (res.statusCode >= 300 && res.statusCode < 400)) {
           final loc = res.headers.value(HttpHeaders.locationHeader);
+          await res.listen((_) {}).cancel();
           if (loc != null && loc.isNotEmpty) {
             current = current.resolve(loc);
             continue;
           }
+        } else {
+          // Do NOT drain() an infinite live audio stream — cancel immediately!
+          await res.listen((_) {}).cancel();
         }
         break;
       }
-      client.close(force: true);
       return current.toString();
     } catch (_) {
       return url;
+    } finally {
+      client.close(force: true);
     }
   }
 
