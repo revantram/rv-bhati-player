@@ -12,6 +12,8 @@ import 'services/yt_auth_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache.maximumSize = 150;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
 
   await JustAudioBackground.init(
     androidNotificationChannelId: 'com.rvbhati.player.audio.v2',
