@@ -457,35 +457,33 @@ class _RadioStationGridCard extends StatelessWidget {
             radio.toggleStation(station);
           },
           child: LiquidGlassContainer(
-            borderRadius: BorderRadius.circular(15),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            borderRadius: BorderRadius.circular(18),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             blur: 0,
-            opacity: app.isLight ? 0.88 : 0.12,
+            opacity: app.isLight ? 0.90 : 0.14,
             borderWidth: isActive ? 1.5 : 1.0,
             borderColor: isActive
-                ? station.color.withValues(alpha: 0.8)
-                : (app.isLight
-                    ? Colors.black.withValues(alpha: 0.08)
-                    : Colors.white.withValues(alpha: 0.12)),
-            tint: isActive ? station.color.withValues(alpha: 0.12) : null,
+                ? app.accentColor.withValues(alpha: 0.85)
+                : app.cardBorderColor,
+            tint: isActive ? app.accentColor.withValues(alpha: 0.14) : null,
             glow: isActive,
             child: Row(
               children: [
-                // 34x34 Round Icon/Logo Container
+                // 42x42 Round Icon/Logo Container
                 Container(
-                  width: 34,
-                  height: 34,
+                  width: 42,
+                  height: 42,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: station.color.withValues(alpha: 0.15),
+                    color: app.accentColor.withValues(alpha: 0.15),
                     border: Border.all(
-                      color: station.color.withValues(alpha: isPlaying ? 0.7 : 0.25),
+                      color: app.accentColor.withValues(alpha: isPlaying ? 0.75 : 0.28),
                       width: 1.2,
                     ),
                     boxShadow: isPlaying
                         ? [
                             BoxShadow(
-                              color: station.color.withValues(alpha: 0.35),
+                              color: app.accentColor.withValues(alpha: 0.35),
                               blurRadius: 8,
                               spreadRadius: 1,
                             ),
@@ -495,25 +493,25 @@ class _RadioStationGridCard extends StatelessWidget {
                   child: Center(
                     child: isLoading
                         ? SizedBox(
-                            width: 18,
-                            height: 18,
+                            width: 20,
+                            height: 20,
                             child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: station.color,
+                              strokeWidth: 2.3,
+                              color: app.accentColor,
                             ),
                           )
                         : isPlaying
-                            ? _RadioEqualizerBars(color: station.color)
+                            ? _RadioEqualizerBars(color: app.accentColor)
                             : (station.imageUrl != null
                             ? ClipOval(
                                 child: Image.network(
                                   station.imageUrl!,
-                                  width: 30,
-                                  height: 30,
+                                  width: 38,
+                                  height: 38,
                                   fit: BoxFit.cover,
                                   errorBuilder: (_, __, ___) => Text(
                                     station.icon,
-                                    style: const TextStyle(fontSize: 16),
+                                    style: const TextStyle(fontSize: 18),
                                   ),
                                 ),
                               )
