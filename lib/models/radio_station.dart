@@ -77,7 +77,7 @@ class RadioStation {
 
     if (!forceRefresh) {
       // 1. In-memory fast check
-      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v5');
+      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v6');
       if (mem != null && mem.isNotEmpty) {
         _cachedStations = mem;
         return mem;
@@ -85,7 +85,7 @@ class RadioStation {
 
       // 2. Persistent disk cache check
       final cached = await LocalCacheService.instance.get<List<RadioStation>>(
-        'radio_stations_v5',
+        'radio_stations_v6',
         maxAge: const Duration(hours: 24),
         fromJson: (raw) => (raw as List)
             .map((m) => RadioStation.fromJson(m as Map<String, dynamic>))
@@ -97,28 +97,193 @@ class RadioStation {
       }
     }
 
-    // 3. Fetch live verified Hindi stations from Open-Source Radio Browser API
+    // 3. Verified 1-click working open-source Hindi FM stations (tested HTTP 200 + live audio)
+    const verifiedHindi = <RadioStation>[
+      RadioStation(
+        id: 'hindi-fnf-fm',
+        name: 'Fnf.Fm Hindi',
+        tagline: '64kbps • Bollywood & Hindi Hits',
+        streamUrl: 'http://192.99.8.192:5032/;stream',
+        embedUrl: '',
+        category: 'Top FM',
+        frequency: '64k',
+        color: Color(0xFFEC4899),
+        icon: '🎵',
+      ),
+      RadioStation(
+        id: 'hindi-radio-bollyfm',
+        name: 'Radio BollyFm',
+        tagline: '128kbps • Non-Stop Bollywood',
+        streamUrl: 'http://stream.radiobollyfm.in:8201/hd?t=1526570335',
+        embedUrl: '',
+        category: 'Top FM',
+        frequency: '128k',
+        color: Color(0xFFF43F5E),
+        icon: '📻',
+      ),
+      RadioStation(
+        id: 'hindi-gold-radio',
+        name: 'Hindi Gold Radio',
+        tagline: '128kbps • Evergreen & Retro Hits',
+        streamUrl: 'https://azuracast.vibesounds.in:8010/radio.mp3',
+        embedUrl: '',
+        category: 'Retro & 90s',
+        frequency: '128k',
+        color: Color(0xFFF59E0B),
+        icon: '📼',
+      ),
+      RadioStation(
+        id: 'hindi-bollywood-2010s',
+        name: "Bollywood 2010's",
+        tagline: '128kbps • Modern Bollywood Hits',
+        streamUrl: 'https://drive.uber.radio/uber/bollywood2010s/icecast.audio',
+        embedUrl: '',
+        category: 'Bollywood & Hindi',
+        frequency: '128k',
+        color: Color(0xFF3B82F6),
+        icon: '🎶',
+      ),
+      RadioStation(
+        id: 'hindi-bollywood-dance',
+        name: 'Bollywood Dance',
+        tagline: '128kbps • Party & DJ Hits',
+        streamUrl: 'http://drive.uber.radio/uber/bollywooddance/icecast.audio',
+        embedUrl: '',
+        category: 'Bollywood & Hindi',
+        frequency: '128k',
+        color: Color(0xFF8B5CF6),
+        icon: '💃',
+      ),
+      RadioStation(
+        id: 'hindi-fm-gold-mumbai',
+        name: 'FM Gold Mumbai (AIR)',
+        tagline: 'AAC+ • All India Radio Live',
+        streamUrl: 'https://airhlspush.pc.cdn.bitgravity.com/httppush/hlspbaudio007/hlspbaudio007_Auto.m3u8',
+        embedUrl: '',
+        category: 'Top FM',
+        frequency: 'AIR',
+        color: Color(0xFFFF9800),
+        icon: '📻',
+      ),
+      RadioStation(
+        id: 'hindi-air-news-24x7',
+        name: 'AIR News 24x7',
+        tagline: 'All India Radio Hindi News',
+        streamUrl: 'https://airhlspush.pc.cdn.bitgravity.com/httppush/hlspbaudio002/hlspbaudio002_Auto.m3u8',
+        embedUrl: '',
+        category: 'News',
+        frequency: 'NEWS',
+        color: Color(0xFFEF4444),
+        icon: '📰',
+      ),
+      RadioStation(
+        id: 'hindi-aaj-tak',
+        name: 'Aaj Tak News Radio',
+        tagline: 'Live Hindi Breaking News',
+        streamUrl: 'https://feeds.intoday.in/aajtak/api/master.m3u8',
+        embedUrl: '',
+        category: 'News',
+        frequency: 'LIVE',
+        color: Color(0xFFDC2626),
+        icon: '📰',
+      ),
+      RadioStation(
+        id: 'hindi-hits-fm-912',
+        name: 'Hits FM 91.2',
+        tagline: '64kbps • Superhit Hindi Songs',
+        streamUrl: 'https://usa15.fastcast4u.com/proxy/hitsfm912?mp=/1',
+        embedUrl: '',
+        category: 'Top FM',
+        frequency: '91.2',
+        color: Color(0xFF10B981),
+        icon: '🎵',
+      ),
+      RadioStation(
+        id: 'hindi-suno-fm',
+        name: 'Suno FM',
+        tagline: '128kbps • Hindi & Desi Hits',
+        streamUrl: 'http://51.255.235.165:5476/',
+        embedUrl: '',
+        category: 'Bollywood & Hindi',
+        frequency: '128k',
+        color: Color(0xFF06B6D4),
+        icon: '🎧',
+      ),
+      RadioStation(
+        id: 'hindi-indian-link',
+        name: 'Indian Link Radio',
+        tagline: '128kbps • Hindi Music & Talk',
+        streamUrl: 'https://indianlink1.radioca.st/;',
+        embedUrl: '',
+        category: 'Bollywood & Hindi',
+        frequency: '128k',
+        color: Color(0xFF6366F1),
+        icon: '📻',
+      ),
+      RadioStation(
+        id: 'hindi-sangam-ram',
+        name: '2B! Radio Sangam Shri Ram',
+        tagline: '48kbps • Ram Bhajan & Bhakti',
+        streamUrl: 'http://dard.out.airtime.pro:8000/dard_a',
+        embedUrl: '',
+        category: 'Bhakti',
+        frequency: '48k',
+        color: Color(0xFFF97316),
+        icon: '🙏',
+      ),
+      RadioStation(
+        id: 'hindi-sangam-devi',
+        name: '2B! Radio Sangam Devi Maa',
+        tagline: '64kbps • Mata Bhajan & Aarti',
+        streamUrl: 'http://ibadat.out.airtime.pro:8000/ibadat_a',
+        embedUrl: '',
+        category: 'Bhakti',
+        frequency: '64k',
+        color: Color(0xFFEAB308),
+        icon: '🙏',
+      ),
+      RadioStation(
+        id: 'hindi-sangam-ganesha',
+        name: '2B! Radio Sangam Ganesha',
+        tagline: '48kbps • Ganesh Vandana & Bhakti',
+        streamUrl: 'http://radio2bindia.out.airtime.pro:8000/radio2bindia_a',
+        embedUrl: '',
+        category: 'Bhakti',
+        frequency: '48k',
+        color: Color(0xFFF59E0B),
+        icon: '🙏',
+      ),
+      RadioStation(
+        id: 'hindi-sangam-guruvar',
+        name: '2B! Radio Sangam Guruvar',
+        tagline: '64kbps • Sai & Guruvar Bhajan',
+        streamUrl: 'http://iskon2b.out.airtime.pro:8000/iskon2b_a',
+        embedUrl: '',
+        category: 'Bhakti',
+        frequency: '64k',
+        color: Color(0xFFD97706),
+        icon: '🙏',
+      ),
+    ];
+
     final liveStations = await _fetchFromRadioBrowser();
     final merged = <RadioStation>[];
-    final seenIds = <String>{};
+    final seenNames = <String>{};
 
-    // Keep ONLY Rajasthan stations from the curated list
-    for (final s in stations.where((s) => s.category == 'Rajasthan')) {
-      if (seenIds.add(s.id)) {
+    for (final s in verifiedHindi) {
+      if (seenNames.add(s.name.toLowerCase())) {
         merged.add(s);
       }
     }
-
-    // Add all live verified Hindi FM channels
     for (final s in liveStations) {
-      if (seenIds.add(s.id)) {
+      if (seenNames.add(s.name.toLowerCase())) {
         merged.add(s);
       }
     }
 
     _cachedStations = merged;
     await LocalCacheService.instance.set(
-      'radio_stations_v5',
+      'radio_stations_v6',
       merged,
       ttl: const Duration(hours: 24),
       toJson: (list) => (list as List<RadioStation>).map((s) => s.toJson()).toList(),
