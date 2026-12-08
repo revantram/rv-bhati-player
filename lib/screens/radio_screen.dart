@@ -29,14 +29,12 @@ class _RadioScreenState extends State<RadioScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
 
   final _categories = const [
-    {'id': 'All', 'label': '🌟 All Stations (208)'},
-    {'id': 'Rajasthan', 'label': '🏜️ Rajasthan (AIR & Regional)'},
-    {'id': 'Top FM', 'label': '📻 Live Bollywood FM'},
-    {'id': 'Bollywood & Hindi', 'label': '🎵 Bollywood & Hindi'},
+    {'id': 'All', 'label': '🌟 All'},
+    {'id': 'Hindi', 'label': '🎵 Hindi FM'},
+    {'id': 'Rajasthan', 'label': '🏜️ Rajasthan FM'},
     {'id': 'Retro & 90s', 'label': '📼 Retro & 90s'},
-    {'id': 'Artists', 'label': '🌸 Artists (लता, किशोर, रफ़ी...)'},
     {'id': 'Bhakti', 'label': '🙏 Bhakti'},
-    {'id': 'News', 'label': '📰 News (आज तक, BBC)'},
+    {'id': 'News', 'label': '📰 News'},
   ];
 
   @override
@@ -68,7 +66,9 @@ class _RadioScreenState extends State<RadioScreen> {
       if (_selectedCategory == 'Favorites') {
         return favIds.contains(s.id);
       }
-      if (_selectedCategory != 'All' && s.category != _selectedCategory) {
+      if (_selectedCategory == 'Hindi') {
+        if (s.category == 'Rajasthan') return false;
+      } else if (_selectedCategory != 'All' && s.category != _selectedCategory) {
         return false;
       }
       if (_searchQuery.isNotEmpty) {
@@ -108,10 +108,46 @@ class _RadioScreenState extends State<RadioScreen> {
 
         const SizedBox(height: 14),
 
-        // Radio Error banner if any
+        // Loading / Connecting indicator banner
         ListenableBuilder(
           listenable: radio,
           builder: (context, _) {
+            if (radio.isLoading && radio.currentStation != null) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: LiquidGlassContainer(
+                  borderRadius: BorderRadius.circular(16),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  tint: app.accentColor.withValues(alpha: 0.14),
+                  borderColor: app.accentColor.withValues(alpha: 0.45),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: app.accentColor,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Connecting ${radio.currentStation!.name}...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: app.textColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             if (radio.errorMessage == null) return const SizedBox.shrink();
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -156,15 +192,73 @@ class _RadioScreenState extends State<RadioScreen> {
               ),
             ),
           )
-        else
+        else if (_selectedCategory == 'All' && _searchQuery.isEmpty) ...[
+          // Separate Section 1: Rajasthan FM Stations
+          if (filteredStations.any((s) => s.category == 'Rajasthan')) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8, top: 2),
+              child: Text(
+                '🏜️ Rajasthan FM Stations',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: app.textColor,
+                ),
+              ),
+            ),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filteredStations.where((s) => s.category == 'Rajasthan').length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: isTabletOrTv ? 2.8 : 2.45,
+              ),
+              itemBuilder: (context, i) {
+                final raj = filteredStations.where((s) => s.category == 'Rajasthan').toList();
+                return _RadioStationGridCard(station: raj[i]);
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+          // Separate Section 2: Hindi FM Channels
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '🎵 Hindi FM Channels',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: app.textColor,
+              ),
+            ),
+          ),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: filteredStations.where((s) => s.category != 'Rajasthan').length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: isTabletOrTv ? 2.8 : 2.45,
+            ),
+            itemBuilder: (context, i) {
+              final hindi = filteredStations.where((s) => s.category != 'Rajasthan').toList();
+              return _RadioStationGridCard(station: hindi[i]);
+            },
+          ),
+        ] else
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: filteredStations.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
-              crossAxisSpacing: 6,
-              mainAxisSpacing: 6,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
               childAspectRatio: isTabletOrTv ? 2.8 : 2.45,
             ),
             itemBuilder: (context, i) {
@@ -408,9 +502,18 @@ class _RadioStationGridCard extends StatelessWidget {
                         : null,
                   ),
                   child: Center(
-                    child: isPlaying
-                        ? _RadioEqualizerBars(color: station.color)
-                        : (station.imageUrl != null
+                    child: isLoading
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: station.color,
+                            ),
+                          )
+                        : isPlaying
+                            ? _RadioEqualizerBars(color: station.color)
+                            : (station.imageUrl != null
                             ? ClipOval(
                                 child: Image.network(
                                   station.imageUrl!,
