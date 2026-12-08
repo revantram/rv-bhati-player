@@ -77,7 +77,7 @@ class RadioStation {
 
     if (!forceRefresh) {
       // 1. In-memory fast check
-      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v6');
+      final mem = LocalCacheService.instance.getMemory<List<RadioStation>>('radio_stations_v7');
       if (mem != null && mem.isNotEmpty) {
         _cachedStations = mem;
         return mem;
@@ -85,7 +85,7 @@ class RadioStation {
 
       // 2. Persistent disk cache check
       final cached = await LocalCacheService.instance.get<List<RadioStation>>(
-        'radio_stations_v6',
+        'radio_stations_v7',
         maxAge: const Duration(hours: 24),
         fromJson: (raw) => (raw as List)
             .map((m) => RadioStation.fromJson(m as Map<String, dynamic>))
@@ -269,21 +269,26 @@ class RadioStation {
     final liveStations = await _fetchFromRadioBrowser();
     final merged = <RadioStation>[];
     final seenNames = <String>{};
+    final seenUrls = <String>{};
 
     for (final s in verifiedHindi) {
-      if (seenNames.add(s.name.toLowerCase())) {
+      final normName = s.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final normUrl = s.streamUrl.trim().toLowerCase();
+      if (seenNames.add(normName) && seenUrls.add(normUrl)) {
         merged.add(s);
       }
     }
     for (final s in liveStations) {
-      if (seenNames.add(s.name.toLowerCase())) {
+      final normName = s.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final normUrl = s.streamUrl.trim().toLowerCase();
+      if (normName.isNotEmpty && seenNames.add(normName) && seenUrls.add(normUrl)) {
         merged.add(s);
       }
     }
 
     _cachedStations = merged;
     await LocalCacheService.instance.set(
-      'radio_stations_v6',
+      'radio_stations_v7',
       merged,
       ttl: const Duration(hours: 24),
       toJson: (list) => (list as List<RadioStation>).map((s) => s.toJson()).toList(),
@@ -316,9 +321,22 @@ class RadioStation {
                 if (!stream.startsWith('http')) continue;
                 final name = (item['name'] ?? '').toString().trim();
                 if (name.isEmpty) continue;
-                final uuid = (item['stationuuid'] ?? name).toString();
+                final lang = (item['language'] ?? '').toString().toLowerCase();
                 final tags = (item['tags'] ?? '').toString().toLowerCase();
                 final state = (item['state'] ?? '').toString().toLowerCase();
+                final lowerName = name.toLowerCase();
+
+                // Strictly keep only Hindi & Rajasthani stations; exclude other regional/foreign languages
+                const excludedLangs = [
+                  'tamil', 'telugu', 'malayalam', 'kannada', 'bengali',
+                  'marathi', 'gujarati', 'urdu', 'nepali', 'spanish',
+                  'arabic', 'french', 'german', 'russian', 'chinese',
+                ];
+                if (excludedLangs.any((l) => lang.contains(l) || lowerName.contains(l))) {
+                  continue;
+                }
+
+                final uuid = (item['stationuuid'] ?? name).toString();
                 final bitrate = (item['bitrate'] as num?)?.toInt() ?? 0;
                 final favicon = (item['favicon'] ?? '').toString().trim();
 

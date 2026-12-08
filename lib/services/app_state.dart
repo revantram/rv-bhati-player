@@ -321,9 +321,11 @@ class AppState extends ChangeNotifier {
   Color get staticAccentColor => _accentColor;
 
   void setDynamicAccentColor(Color? color) {
-    if (_dynamicAccentColor == color) return;
-    _dynamicAccentColor = color;
-    notifyListeners();
+    // Keep user's selected theme & accent color fixed across the entire app
+    if (_dynamicAccentColor != null) {
+      _dynamicAccentColor = null;
+      notifyListeners();
+    }
   }
 
   void clearDynamicAccentColor() {

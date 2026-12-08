@@ -206,22 +206,19 @@ class _RadioScreenState extends State<RadioScreen> {
                 ),
               ),
             ),
-            GridView.builder(
+            ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: filteredStations.where((s) => s.category == 'Rajasthan').length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxisCount,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-                childAspectRatio: isTabletOrTv ? 2.8 : 2.45,
-              ),
               itemBuilder: (context, i) {
                 final raj = filteredStations.where((s) => s.category == 'Rajasthan').toList();
-                return _RadioStationGridCard(station: raj[i]);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _RadioStationGridCard(station: raj[i]),
+                );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
           ],
           // Separate Section 2: Hindi FM Channels
           Padding(
@@ -235,34 +232,28 @@ class _RadioScreenState extends State<RadioScreen> {
               ),
             ),
           ),
-          GridView.builder(
+          ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: filteredStations.where((s) => s.category != 'Rajasthan').length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: crossAxisCount,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: isTabletOrTv ? 2.8 : 2.45,
-            ),
             itemBuilder: (context, i) {
               final hindi = filteredStations.where((s) => s.category != 'Rajasthan').toList();
-              return _RadioStationGridCard(station: hindi[i]);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _RadioStationGridCard(station: hindi[i]),
+              );
             },
           ),
         ] else
-          GridView.builder(
+          ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: filteredStations.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: crossAxisCount,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: isTabletOrTv ? 2.8 : 2.45,
-            ),
             itemBuilder: (context, i) {
-              return _RadioStationGridCard(station: filteredStations[i]);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _RadioStationGridCard(station: filteredStations[i]),
+              );
             },
           ),
       ],
