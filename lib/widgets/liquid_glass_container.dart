@@ -90,7 +90,8 @@ class LiquidGlassContainer extends StatelessWidget {
       ),
     );
 
-    if (useBlur) {
+    // Use sleek translucent glass surface without expensive per-frame GPU BackdropFilter
+    if (false && useBlur) {
       final double sigma = isIosLiquid ? (blur * 0.4).clamp(3.0, 8.0) : blur.clamp(2.0, 16.0);
       inner = BackdropFilter(
         filter: ImageFilter.blur(
